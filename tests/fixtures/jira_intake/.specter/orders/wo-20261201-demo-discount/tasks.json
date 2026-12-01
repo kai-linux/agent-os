@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Write the failing discount test",
+      "acceptance": ["AC-1"],
+      "depends_on": [],
+      "status": "todo"
+    }
+  ]
+}

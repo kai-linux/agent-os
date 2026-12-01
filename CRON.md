@@ -4,7 +4,7 @@
 
 Add these to your crontab (`crontab -e`). Replace `/path/to/agent-os` with your actual install path.
 
-Make sure `PATH` includes the directories for `gh`, `codex`, `claude`, `gemini`, and `node`.
+Make sure `PATH` includes the directories for `gh`, `codex`, `claude`, `gemini`, `opencode`, and `node`.
 
 ```cron
 # ── Agent OS core loop ──────────────────────────────────────────────────
@@ -21,6 +21,11 @@ mutable branch tip.
 
 # Dispatch ready issues from GitHub Project → mailbox
 * * * * * /path/to/agent-os/bin/run_dispatcher.sh >> /path/to/agent-os/runtime/logs/dispatcher.log 2>&1
+
+# Jira control-plane intake (alternative to the GitHub board; disable by
+# setting jira_intake.enabled: false). The webhook receiver is a long-running
+# service — run `bin/agentos jira webhook` under systemd/launchd instead.
+* * * * * /path/to/agent-os/bin/run_jira_intake.sh >> /path/to/agent-os/runtime/logs/jira_intake.log 2>&1
 
 # Execute queued tasks (supervisor manages parallel workers)
 * * * * * /path/to/agent-os/bin/run_queue.sh >> /path/to/agent-os/runtime/logs/cron.log 2>&1
@@ -78,6 +83,7 @@ Each wrapper emits a timestamp banner like `[2026-03-30T12:34:56+0200] queue sta
 |---|---|---|
 | `* * * * *` | `run_autopull.sh` | Checks out the explicitly approved, SHA-pinned release |
 | `* * * * *` | `run_dispatcher.sh` | Picks up Ready issues, formats them, writes to mailbox |
+| `* * * * *` | `run_jira_intake.sh` | Picks up Ready Jira issues with an approved Specter work-order pointer, writes them to the mailbox |
 | `* * * * *` | `run_queue.sh` | Executes tasks in isolated worktrees, manages agent fallback |
 | `*/5 * * * *` | `run_pr_monitor.sh` | CI gate + auto-merge + auto-rebase for agent PRs |
 | `*/10 * * * *` | `run_deploy_watchdog.sh` | Watches recent merges against external telemetry and opens operator-gated revert PRs on production regression |

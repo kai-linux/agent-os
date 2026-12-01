@@ -247,6 +247,7 @@ outcome_attribution:
 ```cron
 * * * * *   /path/to/agent-os/bin/run_autopull.sh      >> logs/autopull.log 2>&1
 * * * * *   /path/to/agent-os/bin/run_dispatcher.sh  >> runtime/logs/dispatcher.log 2>&1
+* * * * *   /path/to/agent-os/bin/run_jira_intake.sh >> runtime/logs/jira_intake.log 2>&1
 * * * * *   /path/to/agent-os/bin/run_queue.sh        >> runtime/logs/cron.log 2>&1
 */5 * * * * /path/to/agent-os/bin/run_pr_monitor.sh   >> runtime/logs/pr_monitor.log 2>&1
 0 * * * *   /path/to/agent-os/bin/run_strategic_planner.sh >> runtime/logs/strategic_planner.log 2>&1

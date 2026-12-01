@@ -56,6 +56,11 @@ from orchestrator.quality_harness import (
 from orchestrator.work_verifier import record_override
 
 from orchestrator.task_formatter import format_goal_ancestry_block
+from orchestrator.jira_intake import (
+    WorkOrderContractError,
+    finalize_jira_task,
+    work_order_prompt_section,
+)
 from orchestrator.delivery_store import DeliveryConflict
 from orchestrator.delivery import begin_worker, finish_worker, flush_outbox, managed_store, recover_verified_outcome, settle_result
 
@@ -77,13 +82,24 @@ BLOCKER_CODE_DESCRIPTIONS = {
     "no_diff_produced": "The agent claimed completion but produced no file changes for a task type that requires a diff.",
     "prompt_too_large": "The rendered prompt exceeded the per-argv byte ceiling; retrying with more context will not help.",
     "no_web_artifact": "A homepage/website implementation task completed without producing the expected HTML entry point (e.g. index.html at repo root).",
+    "contract_failure": "The approved work-order contract is missing, malformed, or does not match its approved hash.",
+    "work_order_verification_failed": "The post-run Specter verification gate rejected the completed work.",
+    "work_order_incomplete": "Specter verification passed, but the agent did not report the work order as complete.",
 }
 VALID_BLOCKER_CODES = set(BLOCKER_CODE_DESCRIPTIONS)
 # Blockers that are not agent-quality issues and will not be fixed by rotating
 # to the next fallback model. Short-circuit the fallback chain for these so we
 # stop burning credits on deterministic environmental or human-gated failures.
 PERMANENT_INFRA_BLOCKERS = frozenset({"manual_intervention_required", "prompt_too_large"})
-NON_RETRYABLE_FOLLOWUP_BLOCKERS = PERMANENT_INFRA_BLOCKERS | frozenset({"environment_failure", "quota_limited"})
+NON_RETRYABLE_FOLLOWUP_BLOCKERS = PERMANENT_INFRA_BLOCKERS | frozenset(
+    {
+        "environment_failure",
+        "quota_limited",
+        "contract_failure",
+        "work_order_verification_failed",
+        "work_order_incomplete",
+    }
+)
 RUNNER_ENVIRONMENT_FAILURE_MARKERS = (
     "bwrap:",
     "bubblewrap",
@@ -709,9 +725,12 @@ def agent_available(agent: str) -> tuple[bool, str | None]:
     if agent == "omp":
         cmd = os.environ.get("OMP_BIN", "omp")
         return (_command_available(cmd), None if _command_available(cmd) else f"{cmd} not found on PATH")
+    if agent == "opencode":
+        cmd = os.environ.get("OPENCODE_BIN", "opencode")
+        return (_command_available(cmd), None if _command_available(cmd) else f"{cmd} not found on PATH")
     return True, None
 
-def run(cmd, *, cwd=None, logfile: Path | None = None, check=True, timeout=None, queue_summary_log: Path | None = None):
+def run(cmd, *, cwd=None, logfile: Path | None = None, check=True, timeout=None, queue_summary_log: Path | None = None, env=None):
     cmd_str = " ".join(map(str, cmd))
     log(f"$ {cmd_str}", logfile, queue_summary_log=queue_summary_log)
     result = subprocess.run(
@@ -720,6 +739,7 @@ def run(cmd, *, cwd=None, logfile: Path | None = None, check=True, timeout=None,
         capture_output=True,
         text=True,
         timeout=timeout,
+        env=env,
     )
     if result.stdout:
         log(result.stdout.rstrip(), logfile, queue_summary_log=queue_summary_log)
@@ -2393,6 +2413,11 @@ def write_prompt(task_id: str, meta: dict, body: str, current_agent: str, prior_
 
     from orchestrator.delivery_contract import delivery_prompt
     goal_context = delivery_prompt(root, meta, {**cfg_for_obj, "root_dir": str(root)})
+    work_order_context = ""
+    if worktree is not None and meta.get("work_order_path"):
+        # The work order is re-read and hash-checked in the task worktree. A
+        # mismatch blocks the task before the agent can touch code.
+        work_order_context = work_order_prompt_section(worktree, meta)
     prompt = f"""You are a delivery worker running in a controlled automation environment.
 
 Use the repository as your workspace. Coding changes stay in this repository;
@@ -2410,6 +2435,7 @@ Task instructions:
 {codebase_context}
 {enhanced_context}
 {goal_context}
+{work_order_context}
 Prior model attempts in this task lineage:
 {render_prior_attempt_history(prior_results)}
 
@@ -2493,9 +2519,19 @@ Rules:
     snapshot_path.write_text(prompt, encoding="utf-8")
     return prompt_file
 
-def run_agent(agent: str, worktree: Path, prompt_file: Path, logfile: Path, timeout_minutes: int, root: Path, queue_summary_log: Path, *, delivery_meta=None, delivery_cfg=None):
+def run_agent(agent: str, worktree: Path, prompt_file: Path, logfile: Path, timeout_minutes: int, root: Path, queue_summary_log: Path, *, delivery_meta=None, delivery_cfg=None, task_meta=None):
     runner = root / "bin" / "agent_runner.sh"
     timeout_seconds = max(60, int(timeout_minutes) * 60)
+    env = os.environ.copy()
+    if agent == "opencode":
+        # The approved work order can pick the OpenCode agent/model, but never
+        # an arbitrary command. agent_runner.sh reads these variables.
+        execution = (task_meta or {}).get("work_order_execution")
+        execution = execution if isinstance(execution, dict) else {}
+        if execution.get("agent"):
+            env["OPENCODE_AGENT"] = str(execution["agent"])
+        if execution.get("model"):
+            env["OPENCODE_MODEL"] = str(execution["model"])
     if delivery_meta and delivery_meta.get("goal_id"):
         from orchestrator.reliability import enforced
         if enforced(delivery_cfg):
@@ -2509,7 +2545,7 @@ def run_agent(agent: str, worktree: Path, prompt_file: Path, logfile: Path, time
         from orchestrator.reliability import enforced
         if delivery_cfg and enforced(delivery_cfg):
             raise DeliveryConflict("Enforced workers require a managed goal")
-        run([runner, agent, worktree, prompt_file], logfile=logfile, timeout=timeout_seconds, queue_summary_log=queue_summary_log)
+        run([runner, agent, worktree, prompt_file], logfile=logfile, timeout=timeout_seconds, queue_summary_log=queue_summary_log, env=env)
 
 def _runner_environment_failure_from_log(logfile: Path | None) -> dict | None:
     if logfile is None or not logfile.exists():
@@ -2831,7 +2867,7 @@ def _repo_agent_fallbacks(meta: dict, cfg: dict) -> dict:
                 return fallbacks
     return {}
 
-VALID_ASSIGNABLE_AGENTS = {"auto", "omp", "claude", "codex", "gemini"}
+VALID_ASSIGNABLE_AGENTS = {"auto", "omp", "claude", "codex", "gemini", "opencode"}
 VALID_FALLBACK_AGENTS = VALID_ASSIGNABLE_AGENTS - {"auto"}
 
 def get_agent_chain(meta: dict, cfg: dict) -> list[str]:
@@ -3959,6 +3995,49 @@ def main():
                 final_result = oversize_result
                 final_agent = current_agent
                 break
+            except WorkOrderContractError as e:
+                contract_result = {
+                    "agent": current_agent,
+                    "status": "blocked",
+                    "blocker_code": "contract_failure",
+                    "summary": f"Work-order contract check failed before dispatch: {e}",
+                    "done": ["- Attempted to load and hash-check the approved work order."],
+                    "blockers": [f"- {e}"],
+                    "next_step": "Fix the work order/pointer in the repository, re-approve it, then re-queue the Jira issue.",
+                    "files_changed": ["- None"],
+                    "tests_run": ["- None"],
+                    "decisions": ["- Refused to dispatch because the work order did not match its approved hash."],
+                    "risks": ["- Running this task would bypass the approved Specter contract."],
+                    "attempted_approaches": [f"- Loaded {meta.get('work_order_path', '')} from the task worktree."],
+                    "unblock_notes": {
+                        "blocking_cause": str(e),
+                        "next_action": "Fix the work order or pointer block, re-approve it, then re-queue.",
+                    },
+                    "raw": "",
+                }
+                model_attempts.append(current_agent)
+                model_attempt_details.append({
+                    "attempt": len(model_attempts),
+                    "agent": current_agent,
+                    "provider": resolve_attempt_provider(current_agent, cfg),
+                    "model": resolve_attempt_model(current_agent, cfg),
+                    "input_chars": 0,
+                    "input_tokens_estimate": 0,
+                    "status": contract_result["status"],
+                    "blocker_code": contract_result["blocker_code"],
+                    "output_chars": 0,
+                    "output_tokens_estimate": 0,
+                })
+                prior_results.append(contract_result)
+                log(
+                    f"Work-order contract check failed: {e}",
+                    logfile,
+                    also_summary=True,
+                    queue_summary_log=QUEUE_SUMMARY_LOG,
+                )
+                final_result = contract_result
+                final_agent = current_agent
+                break
             prompt_text = prompt_file.read_text(encoding="utf-8")
             attempt_number = len(model_attempts) + 1
             attempt_base = {
@@ -3997,6 +4076,7 @@ def main():
                     queue_summary_log=QUEUE_SUMMARY_LOG,
                     delivery_meta=meta,
                     delivery_cfg=cfg,
+                    task_meta=meta,
                 )
             except subprocess.TimeoutExpired:
                 timeout_result = {
@@ -4323,6 +4403,33 @@ def main():
                 also_summary=True,
                 queue_summary_log=QUEUE_SUMMARY_LOG,
             )
+
+        # Jira-origin work orders get a second, independent gate: run the
+        # approved test plan through Specter, attach the verification record,
+        # and sync the final state to the tracker.
+        if meta.get("jira_issue_key") and meta.get("work_order_path"):
+            try:
+                final_result = finalize_jira_task(
+                    cfg,
+                    meta,
+                    final_result,
+                    worktree,
+                    commit_hash,
+                    log=lambda message: log(
+                        message,
+                        logfile,
+                        queue_summary_log=QUEUE_SUMMARY_LOG,
+                    ),
+                )
+                if final_result.get("work_order_evidence_commit"):
+                    commit_hash = final_result["work_order_evidence_commit"]
+            except Exception as exc:
+                log(
+                    f"Jira finalize warning: {exc}",
+                    logfile,
+                    also_summary=True,
+                    queue_summary_log=QUEUE_SUMMARY_LOG,
+                )
 
         if meta.get("goal_id"):
             sync_result(meta, final_result, commit_hash)

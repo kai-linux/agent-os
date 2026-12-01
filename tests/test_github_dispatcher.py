@@ -769,7 +769,7 @@ none
         gd.build_mailbox_task(cfg, "proj", repo_cfg, issue)
         assert False, "expected build_mailbox_task() to reject agent preference 'none'"
     except ValueError as exc:
-        assert str(exc) == "Unsupported agent preference: none. Expected one of: auto, claude, codex, gemini, omp."
+        assert str(exc) == "Unsupported agent preference: none. Expected one of: auto, claude, codex, gemini, omp, opencode."
 
 
 def test_build_mailbox_task_rejects_when_no_healthy_agent_available(tmp_path, monkeypatch):
@@ -1371,7 +1371,7 @@ def test_dispatch_item_blocks_task_when_agent_fallbacks_are_invalid(tmp_path, mo
         "code": gd.AGENT_UNAVAILABLE_CODE,
         "detail": (
             "Unsupported agent fallback(s) for task_type='implementation': "
-            "bogus-agent. Expected only: claude, codex, gemini, omp."
+            "bogus-agent. Expected only: claude, codex, gemini, omp, opencode."
         ),
     }
 

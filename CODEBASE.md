@@ -42,6 +42,19 @@
 
 ## Recent Changes
 
+### 2026-12-01 — Jira intake for Specter work orders + OpenCode runner
+Added `orchestrator/jira_intake.py`: JQL polling or Atlassian webhook intake, `specter-work-order` pointer parsing (plain and ADF descriptions), a clean base-branch worktree check, `specter work-order validate` plus canonical spec-hash verification before dispatch, direct task construction from the work order (no LLM formatter), and post-run `specter verify-work-order` with evidence commit/attachment and Jira comment/transition.
+
+Wired the post-run gate into `queue.py`, added the approved work order and TDD evidence contract to the agent prompt, and re-check the hash in the task worktree before the agent starts. Added `opencode` as a supported runner in `agent_runner.sh`, queue availability/routing, dispatcher labels, GitHub sync, and work verifier.
+
+**Files:** `- orchestrator/jira_intake.py`, `- orchestrator/queue.py`, `- bin/agent_runner.sh`, `- bin/run_jira_intake.sh`, `- bin/agentos`, `- example.config.yaml`, `- docs/jira-intake.md`, `- CRON.md`, `- README.md`, `- tests/test_jira_intake.py`, `- tests/test_opencode_runner.py`
+
+**Decisions:**
+  - - Kept the approved work order as the only scope source; Jira text is parsed only for the fenced pointer, which prevents tracker edits and prompt injection from changing the contract.
+  - - Reused the existing queue/runner and mailbox contract instead of adding a second execution path; Jira tasks use `max_attempts: 1` so a retry cannot silently drop the work-order metadata.
+  - - Used Jira REST v2 with environment-only credentials for the headless cron path, while the Atlassian MCP remains the authoring/inspection surface for operators and agents.
+  - - Added OpenCode behind the existing `agent_runner.sh` contract with the prompt passed as a file, not interpolated into a shell string.
+
 ### 2026-04-24 — [task-20260424-094619-add-curated-mcp-external-api-library-registry-with] (#252 kai-linux/agent-os)
 Implemented an operator-curated tool and library registry with per-repo opt-in, task-type-scoped MCP/HTTP tool resolution, fail-closed MCP version/checksum/env-var startup validation, a monthly library scout that suggests only catalog-listed packages, groomer approval handling for scout-generated spike issues, and daily digest/prompt surfaces for registry state.
 
