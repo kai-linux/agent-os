@@ -86,6 +86,8 @@ def resolve_attempt_model(agent: str, cfg: dict | None) -> str:
         return str(os.environ.get("GEMINI_MODEL", "")).strip() or str(section["agent_models"].get(agent, DEFAULT_AGENT_MODELS["gemini"]))
     if agent == "omp":
         return str(os.environ.get("OMP_MODEL", "")).strip() or str(section["agent_models"].get(agent, DEFAULT_AGENT_MODELS["omp"]))
+    if agent == "opencode":
+        return str(os.environ.get("OPENCODE_MODEL", "")).strip() or str(section["agent_models"].get(agent, "opencode"))
     return str(section["agent_models"].get(agent, agent or "unknown")).strip() or "unknown"
 
 

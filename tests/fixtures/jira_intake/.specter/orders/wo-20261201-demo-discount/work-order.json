@@ -1,0 +1,102 @@
+{
+  "schema_version": 1,
+  "work_order_id": "wo-20261201-demo-discount",
+  "created_at": "2026-12-01T12:00:00Z",
+  "owner": {
+    "name": "Demo Owner"
+  },
+  "repository": {
+    "provider": "local",
+    "slug": "agent-os",
+    "base_branch": "main"
+  },
+  "goal": "Add a percentage discount helper that returns the discounted cart total and rejects invalid percentages.",
+  "non_goals": [
+    "Coupon codes",
+    "Tax calculation"
+  ],
+  "constraints": [
+    "Standard library only.",
+    "Prefer minimal diffs."
+  ],
+  "acceptance_criteria": [
+    {
+      "id": "AC-1",
+      "statement": "WHEN apply_discount(100, 10) is called THE helper SHALL return 90.",
+      "format": "ears",
+      "priority": "must",
+      "verification": {
+        "kind": "test",
+        "ref": "tests/test_demo_discount.py::test_discount"
+      }
+    }
+  ],
+  "test_plan": {
+    "commands": [
+      {
+        "id": "cmd-test",
+        "argv": [
+          "true"
+        ],
+        "timeout_seconds": 60,
+        "expect": "pass"
+      }
+    ],
+    "red_green_required": true,
+    "acceptance_map": [
+      {
+        "criterion": "AC-1",
+        "commands": [
+          "cmd-test"
+        ],
+        "test_paths": [
+          "tests/test_demo_discount.py"
+        ]
+      }
+    ]
+  },
+  "risks": [
+    {
+      "id": "R-1",
+      "description": "Rounding could lose cents.",
+      "mitigation": "Use integer arithmetic."
+    }
+  ],
+  "security_privacy": [
+    {
+      "id": "SP-1",
+      "concern": "No user data is involved.",
+      "mitigation": "Keep the helper pure."
+    }
+  ],
+  "handoff": {
+    "tracker": "jira",
+    "project_key": "DEMO",
+    "issue_type": "Task",
+    "labels": [
+      "agent-os",
+      "specter"
+    ],
+    "code_host": "local",
+    "branch_pattern": "agent/{work_order_id}",
+    "pr_target": "main"
+  },
+  "execution": {
+    "adapter": "agent-os",
+    "runner": "opencode",
+    "agent": "builder",
+    "timeout_seconds": 1800,
+    "worktree_required": true
+  },
+  "approval": {
+    "by": "Demo Owner",
+    "at": "2026-12-01T12:00:01Z",
+    "spec_hash": "sha256:c4388f9442fdf8b929685da3b621539834279863bbfd11eb6c238f279e75af9f",
+    "hash_algorithm": "sha256"
+  },
+  "artifacts": {
+    "brief": ".specter/orders/wo-20261201-demo-discount/brief.md",
+    "design": ".specter/orders/wo-20261201-demo-discount/design.md",
+    "tasks": ".specter/orders/wo-20261201-demo-discount/tasks.json"
+  }
+}

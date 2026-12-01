@@ -371,7 +371,8 @@ A dedicated poller (`bin/run_telegram_control.sh`) runs every minute with `AGENT
 
 | Component | Role | Cadence |
 |---|---|---|
-| `github_dispatcher.py` | Triages backlog, assigns + formats tasks | Every minute |
+| `github_dispatcher.py` | Triages GitHub backlog, assigns + formats tasks | Every minute |
+| `jira_intake.py` | Triages Jira issues that carry an approved Specter work order (JQL or webhook) | Every minute / on webhook |
 | `queue.py` | Routes to best agent, retries, escalates | Per task |
 | `pr_monitor.py` | CI gate, auto-merge, auto-rebase, **e2e health terminal-close of wedged PRs** | Every 5 min |
 | `incident_scanner.py` | Turns runtime signals (incidents + escalations + audit anomalies) into self-fix issues via deterministic rules + LLM fallback | **Every 6 hours** |
@@ -383,15 +384,15 @@ A dedicated poller (`bin/run_telegram_control.sh`) runs every minute with `AGENT
 | `product_inspector.py` | Live product-health + adoption probes | Daily (06:00) |
 | `daily_digest.py` | Operator digest to Telegram | Daily (08:00) |
 
-3 agents in the active pool: **OMP (GLM-5.2), Claude, Codex** — routed by task type with automatic fallback chains. OMP is the fast first-attempt agent; Claude and Codex are the fallback. Gemini and DeepSeek were retired from rotation after quality review; the adapter contracts remain in `orchestrator/` so either can be re-enabled by updating `agent_fallbacks` in `config.yaml`.
+3 agents in the active pool: **OMP (GLM-5.2), Claude, Codex** — routed by task type with automatic fallback chains. OMP is the fast first-attempt agent; Claude and Codex are the fallback. Gemini and DeepSeek were retired from rotation after quality review; the adapter contracts remain in `orchestrator/` so either can be re-enabled by updating `agent_fallbacks` in `config.yaml`. **OpenCode** is supported as a first-class runner via `OPENCODE_BIN` and can be selected per repo or per Jira project.
 
-The backlog is GitHub Issues. The sprint board is GitHub Projects. The standup is Telegram. The office is a **$5/month VPS**.
+The backlog is GitHub Issues or Jira. The sprint board is GitHub Projects or a Jira board. The standup is Telegram. The office is a **$5/month VPS**.
 
 ---
 
 ## Key Design Choices
 
-- **GitHub is the entire control plane** — no second system
+- **GitHub or Jira is the control plane** — one approved work order, one execution contract
 - **Markdown files, not message brokers** — you can `ls` the queue
 - **Isolated worktrees** — agents never collide
 - **One contract, many agents** — `.agent_result.md` is the only interface
@@ -443,6 +444,7 @@ Use the reliability dashboard for current health.
 | Architecture, team roles, observability, safety | [docs/architecture.md](docs/architecture.md) |
 | Task execution, handoff contract, retry logic | [docs/execution.md](docs/execution.md) |
 | Configuration, objectives, evidence, cron setup | [docs/configuration.md](docs/configuration.md) |
+| Jira + Specter work orders + OpenCode runner | [docs/jira-intake.md](docs/jira-intake.md) |
 | Roadmap and capability ladder | [docs/roadmap.md](docs/roadmap.md) |
 | Case study: self-managed repo | [docs/case-study-agent-os.md](docs/case-study-agent-os.md) |
 | Public reliability dashboard | [docs/reliability/README.md](docs/reliability/README.md) |

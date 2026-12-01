@@ -151,6 +151,9 @@ cost_tracking:
     gemini: "gemini-2.5-flash"
     omp: "z-ai/glm-5.2"
     codex: "codex"
+    opencode: "opencode"             # Or the provider/model string OpenCode uses (OPENCODE_MODEL overrides)
+  provider_overrides:
+    opencode: "opencode"
   model_overrides: {}                # Example:
                                      # codex:
                                      #   input_per_million_tokens: 12.0
@@ -419,6 +422,46 @@ agent_timeout_minutes:
   claude: 45
   gemini: 35
   omp: 30
+  opencode: 45
+
+# Jira control-plane intake (alternative to the GitHub Project board).
+# The Atlassian MCP can author the issue/work order; agent-os polls the same
+# Jira site over REST and dispatches only issues that carry an approved Specter
+# work-order pointer. Credentials are environment variables, never YAML:
+#   JIRA_BASE_URL, JIRA_EMAIL, JIRA_API_TOKEN  (Basic auth)
+#   JIRA_API_TOKEN                             (Bearer auth when auth: bearer)
+jira_intake:
+  enabled: false
+  base_url: "https://your-site.atlassian.net"
+  email_env: JIRA_EMAIL
+  token_env: JIRA_API_TOKEN
+  auth: basic
+  jql: 'project = DEMO AND labels = "agent-os" AND status = "Ready" ORDER BY updated ASC'
+  max_results: 10
+  request_timeout_seconds: 30
+  specter_bin: "specter"             # Or an absolute path / "python -m specter"
+  specter_timeout_seconds: 120
+  verify_timeout_seconds: 1800
+  fetch_before_load: true            # git fetch origin before reading the base branch
+  verification_dir: "runtime/jira_intake/verification"
+  webhook:                           # Optional: Atlassian Automation -> this receiver
+    host: "127.0.0.1"
+    port: 8787
+    path: "/webhooks/jira"
+    secret_env: JIRA_WEBHOOK_SECRET
+  projects:
+    DEMO:
+      github_repo: "yourname/repo1"  # Links to the existing github_projects repo entry
+      # local_repo: "/path/to/repo1"  # Or point directly at a checkout
+      base_branch: main
+      ready_status: "Ready"
+      in_progress_status: "In Progress"
+      blocked_status: "Blocked"
+      done_status: "Done"
+      labels: ["agent-os", "specter"]
+      agent: opencode                # Any supported agent: auto, omp, claude, codex, gemini, opencode
+      task_type: implementation
+      allow_push: true
 
 github_owner: "yourname"
 github_project_number: 1

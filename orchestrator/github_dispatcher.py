@@ -57,9 +57,9 @@ PUSH_NOT_READY_CODE = "push_not_ready"
 RETRY_DECISION_SECTION = "retry decision"
 RETRY_DECISION_APPLIED_MARKER = "<!-- agent-os-retry-decision-applied -->"
 VALID_RETRY_ACTIONS = {"retry", "reroute", "stop"}
-VALID_REROUTE_AGENTS = {"auto", "omp", "claude", "codex", "gemini"}
+VALID_REROUTE_AGENTS = {"auto", "omp", "claude", "codex", "gemini", "opencode"}
 UNASSIGNED_BLOCKED_SEEN_AT = "unassigned_blocked_seen_at"
-VALID_ASSIGNABLE_AGENTS = {"auto", "omp", "claude", "codex", "gemini"}
+VALID_ASSIGNABLE_AGENTS = {"auto", "omp", "claude", "codex", "gemini", "opencode"}
 VALID_FALLBACK_AGENTS = VALID_ASSIGNABLE_AGENTS - {"auto"}
 AGENT_UNAVAILABLE_LABEL = "dispatch:agent-unavailable"
 AGENT_UNAVAILABLE_CODE = "agent_unavailable"
@@ -597,10 +597,10 @@ def build_mailbox_task(cfg: dict, project_key: str, repo_cfg: dict, issue: dict)
             priority = lbl
             break
 
-    # Determine agent from issue labels (omp, claude, codex, gemini)
+    # Determine agent from issue labels (omp, claude, codex, gemini, opencode)
     # Takes precedence over agent_preference in issue body
     agent = parsed["agent_preference"] or "auto"
-    valid_agents = {"omp", "claude", "codex", "gemini"}
+    valid_agents = {"omp", "claude", "codex", "gemini", "opencode"}
     for lbl in label_names:
         if lbl in valid_agents:
             agent = lbl
